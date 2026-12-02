@@ -1,0 +1,10 @@
+{
+  "name": "Alvia Noronha | AI & ML Portfolio",
+  "description": "Portfolio of Alvia Noronha — AI & Machine Learning Engineer, Data Analyst, and Full-Stack Developer.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

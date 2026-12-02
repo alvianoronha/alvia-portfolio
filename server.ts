@@ -1,0 +1,565 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import express from "express";
+import path from "path";
+import dotenv from "dotenv";
+import { GoogleGenAI, Content } from "@google/genai";
+import { createServer as createViteServer } from "vite";
+
+if (process.env.NODE_ENV !== "production") {
+  dotenv.config();
+}
+
+const KB = [
+  {
+    tags: [
+      "who",
+      "alvia",
+      "noronha",
+      "about",
+      "herself",
+      "introduce",
+      "person",
+      "graduate",
+      "background",
+      "she",
+      "location",
+      "shivamogga",
+      "shimoga",
+    ],
+    content:
+      "Alvia Noronha is an Artificial Intelligence and Machine Learning Engineering graduate based in Shivamogga, Karnataka, India. Her experience spans Machine Learning, Data Analytics, Python, SQL, and Full-Stack Development, and she is focused on Data Science, Machine Learning, Data Analytics, and AI Engineering roles.",
+  },
+  {
+    tags: [
+      "education",
+      "cgpa",
+      "grade",
+      "marks",
+      "score",
+      "jnnce",
+      "college",
+      "school",
+      "puc",
+      "degree",
+    ],
+    content:
+      "Alvia Noronha holds a Bachelor of Engineering in Artificial Intelligence and Machine Learning from Jawaharlal Nehru New College of Engineering, Shimoga, India (2022–2026) with a CGPA of 8.9. Earlier, she completed her Pre-University Course at St. Joseph's Aksharadhama PU College (2020–2022) with 85.6%, and 10th Standard (KSEEB) at Mary Immaculate Girls High School (2020) with 82.56%.",
+  },
+  {
+    tags: [
+      "project",
+      "churnradar",
+      "churn",
+      "saas",
+      "revenue",
+      "prediction",
+      "power bi",
+      "fastapi",
+      "histgradientboosting",
+    ],
+    content:
+      "ChurnRadar – Customer Churn Prediction and Revenue Rescue is Alvia Noronha's featured Data Science, Machine Learning, and Business Intelligence project. It is an end-to-end B2B SaaS churn prediction system built with Python, SQL, PostgreSQL, Pandas, NumPy, Scikit-learn, FastAPI, React.js, Power BI, and DAX, using HistGradientBoosting, point-in-time feature engineering, and isotonic calibration, achieving 0.937 ROC AUC and 0.678 PR AUC on synthetic-data validation.",
+  },
+  {
+    tags: [
+      "project",
+      "research",
+      "companion",
+      "nlp",
+      "faiss",
+      "bm25",
+      "llm",
+      "offline",
+      "django",
+      "youtube",
+    ],
+    content:
+      "AI Research Companion is an offline AI-powered research assistant built with Python, FAISS, BM25, NLP, Local LLMs, Django, and React.js. It analyzes research papers and YouTube video content using semantic and keyword-based search, text summarization, and question generation while preserving data privacy through offline processing.",
+  },
+  {
+    tags: [
+      "project",
+      "queue",
+      "digital",
+      "token",
+      "supabase",
+      "typescript",
+      "tailwind",
+      "react",
+    ],
+    content:
+      "Digital Queue Management System is a responsive full-stack web application built with React.js, TypeScript, Tailwind CSS, and Supabase. It provides secure authentication, dynamic token generation, real-time queue updates, queue tracking, and wait-time estimation.",
+  },
+  {
+    tags: [
+      "experience",
+      "internship",
+      "work",
+      "arhitha",
+      "agrobot",
+      "ekathva",
+      "jnnacm",
+      "treasurer",
+      "acm",
+    ],
+    content:
+      "Alvia Noronha's experience includes Full-Stack and App Development Intern at Arhitha Agrobot Pvt Ltd. in Bangalore (January 2026 – Present) building an agricultural operations platform with Node.js, Express.js, React.js, PostgreSQL, and Prisma ORM; Full Stack Development Intern at Ekathva Innovations Pvt Ltd. in Shimoga (September 2024 – July 2025); and Joint-Treasurer at JNNACM Student Chapter at JNNCE, Shimoga (December 2024 – December 2025).",
+  },
+  {
+    tags: [
+      "skills",
+      "tech",
+      "stack",
+      "programming",
+      "python",
+      "sql",
+      "react",
+      "power bi",
+      "languages",
+      "soft",
+      "tools",
+      "databases",
+    ],
+    content:
+      "Alvia's technical skills include Programming (Python, C, JavaScript, SQL), Data Analytics (Data Analysis, Data Visualization, Power BI, Microsoft Excel, A/B Testing), Machine Learning and AI (Machine Learning, Deep Learning, NLP, Semantic Search, Scikit-learn, FAISS, BM25), Libraries (Pandas, NumPy, Scikit-learn), Web Development (HTML, CSS, React.js, Node.js, Express.js, TypeScript, Tailwind CSS, FastAPI), Databases (PostgreSQL, MySQL, Supabase, Prisma ORM), and Tools (Git, GitHub, Jupyter Notebook, Google Colab, VS Code). Her soft skills are Leadership, Team Collaboration, Problem Solving, Communication, and Time Management, and she speaks English, Hindi, Kannada, and Konkani.",
+  },
+  {
+    tags: [
+      "certifications",
+      "certificate",
+      "nptel",
+      "iit",
+      "great learning",
+      "linkedin learning",
+      "cloud",
+      "cyber",
+    ],
+    content:
+      "Alvia's certifications include Cloud Computing from NPTEL (IIT Kharagpur), Cyber Security and Privacy from NPTEL (IIT Madras), Data Structures in C and Python for Data Analysis from Great Learning Academy, and Networking Foundations from LinkedIn Learning.",
+  },
+  {
+    tags: ["contact", "email", "phone", "linkedin", "github", "reach", "hire"],
+    content:
+      "You can contact Alvia Noronha via email at alvianoronha7@gmail.com or phone at 8762468068. She is based in Shivamogga, Karnataka, India, with profiles at linkedin.com/in/alvia-noronha-1b52502ab and github.com/alvianoronha.",
+  },
+];
+
+function retrieve(query: string, topK: number = 3): string[] {
+  const q = query.toLowerCase();
+  const words = q.split(/\s+/).filter((w) => w.length > 2);
+  const scored = KB.map((chunk) => {
+    let score = 0;
+    chunk.tags.forEach((tag) => {
+      if (q.includes(tag)) score += 3;
+    });
+    words.forEach((w) => {
+      chunk.tags.forEach((tag) => {
+        if (tag.includes(w) || w.includes(tag)) score += 1;
+      });
+      if (w.length > 3 && chunk.content.toLowerCase().includes(w)) {
+        score += 2;
+      }
+    });
+    return { chunk, score };
+  });
+
+  const results = scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK)
+    .filter((x) => x.score > 0);
+
+  if (results.length === 0) {
+    return [KB[0].content, KB[6].content];
+  }
+  return results.map((x) => x.chunk.content);
+}
+
+function buildPrompt(query: string): string {
+  const chunks = retrieve(query, 3);
+  const context = "\n=== RELEVANT INFO ===\n" + chunks.join("\n\n");
+  return (
+    "You are AlviaGPT, an assistant on Alvia Noronha's portfolio website.\n" +
+    "Rules:\n" +
+    "- Answer in 2-4 clear, natural sentences. Be friendly and informative.\n" +
+    "- Do NOT use emojis, bullet points, asterisks, or any special symbols.\n" +
+    '- Write in plain flowing prose. If listing things, use "and" or commas naturally.\n' +
+    "- Only answer about Alvia Noronha. For anything else redirect to alvianoronha7@gmail.com.\n" +
+    "- When mentioning ChurnRadar metrics (0.937 ROC AUC, 0.678 PR AUC), note that they are from synthetic-data validation.\n" +
+    "- Use ONLY the provided context below. Never invent information.\n" +
+    context
+  );
+}
+
+function isValidSecret(key: string | undefined): boolean {
+  if (!key) return false;
+  const k = key.trim().toLowerCase();
+  if (
+    k === "" ||
+    k.includes("placeholder") ||
+    k.includes("paste your") ||
+    k.includes("your_api_key") ||
+    k.includes("your-api-key") ||
+    k.includes("key_here") ||
+    k.includes("my_gemini_api_key") ||
+    k.includes("my_resend_api_key")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function stripHeaderNewlines(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
+
+const app = express();
+app.use(express.json({ limit: "64kb" }));
+
+// Handle malformed JSON request bodies cleanly
+app.use(
+  (
+    err: any,
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (err instanceof SyntaxError && "body" in err) {
+      return res.status(400).json({ error: "Invalid JSON request body." });
+    }
+    return next(err);
+  }
+);
+
+// API router for Portfolio Chatbot (AlviaGPT)
+app.post("/api/chat", async (req, res) => {
+  try {
+    const { messages } = req.body ?? {};
+    if (!Array.isArray(messages) || messages.length === 0) {
+      return res.status(400).json({ error: "Messages array is required." });
+    }
+
+    const sanitized = messages
+      .filter(
+        (m: any) =>
+          m &&
+          (m.role === "user" || m.role === "assistant") &&
+          typeof m.content === "string" &&
+          m.content.trim().length > 0
+      )
+      .slice(-20)
+      .map((m: any) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content.trim().slice(0, 2000),
+      }));
+
+    if (sanitized.length === 0) {
+      return res.status(400).json({ error: "Please enter a valid message." });
+    }
+
+    const lastMessage = sanitized[sanitized.length - 1];
+    if (lastMessage.role !== "user") {
+      return res
+        .status(400)
+        .json({ error: "The latest message must be from the user." });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!isValidSecret(apiKey)) {
+      return res.status(503).json({
+        error:
+          "AlviaGPT is unavailable because GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets or .env.",
+      });
+    }
+
+    const question = lastMessage.content;
+    const sysInstruction = buildPrompt(question);
+
+    // Build alternating Gemini chat history starting with a user turn
+    const priorMessages = sanitized.slice(0, -1);
+    const history: Content[] = [];
+    for (const msg of priorMessages) {
+      const geminiRole = msg.role === "assistant" ? "model" : "user";
+      if (history.length === 0 && geminiRole !== "user") {
+        continue;
+      }
+      const prev = history[history.length - 1];
+      if (prev && prev.role === geminiRole) {
+        prev.parts = [{ text: `${prev.parts?.[0]?.text ?? ""}\n${msg.content}` }];
+      } else {
+        history.push({ role: geminiRole, parts: [{ text: msg.content }] });
+      }
+    }
+    if (history.length > 0 && history[history.length - 1].role === "user") {
+      history.pop();
+    }
+
+    const contents: Content[] = [
+      ...history,
+      { role: "user", parts: [{ text: question }] },
+    ];
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+
+    let response;
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        response = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents,
+          config: {
+            systemInstruction: sysInstruction,
+          },
+        });
+        break;
+      } catch (callErr: any) {
+        const callStatus = typeof callErr?.status === "number" ? callErr.status : 0;
+        const callMsg = String(callErr?.message || "").toLowerCase();
+        const isTransient =
+          callStatus === 503 ||
+          callStatus === 500 ||
+          callMsg.includes("unavailable") ||
+          callMsg.includes("high demand");
+        if (!isTransient || attempt === maxAttempts) {
+          throw callErr;
+        }
+        await new Promise((resolve) => setTimeout(resolve, attempt * 600));
+      }
+    }
+
+    const reply = response?.text?.trim();
+
+    if (!reply) {
+      return res.status(502).json({
+        error: "AlviaGPT received an empty response from the AI service.",
+      });
+    }
+
+    return res.json({
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            content: reply,
+          },
+        },
+      ],
+    });
+  } catch (err: any) {
+    console.error("Express /api/chat error:", err);
+    const status = typeof err?.status === "number" ? err.status : 500;
+    const rawMsg = String(err?.message || "");
+    const lowerMsg = rawMsg.toLowerCase();
+
+    let cleanUpstreamMsg = rawMsg;
+    try {
+      const parsed = JSON.parse(rawMsg);
+      if (parsed?.error?.message) {
+        cleanUpstreamMsg = String(parsed.error.message);
+      }
+    } catch {
+      // Keep rawMsg if not JSON
+    }
+
+    if (
+      (status === 400 && lowerMsg.includes("api key")) ||
+      lowerMsg.includes("api_key_invalid")
+    ) {
+      return res.status(400).json({
+        error:
+          "The configured GEMINI_API_KEY is invalid. Please update GEMINI_API_KEY in Settings > Secrets.",
+      });
+    }
+    if (status === 401 || status === 403 || lowerMsg.includes("permission_denied")) {
+      return res.status(status === 401 ? 401 : 403).json({
+        error:
+          "Gemini API authentication failed. Please check GEMINI_API_KEY in Settings > Secrets.",
+      });
+    }
+    if (status === 429 || lowerMsg.includes("resource_exhausted")) {
+      return res.status(429).json({
+        error:
+          "AlviaGPT rate limit reached. Please wait a moment and try again.",
+      });
+    }
+    if (status === 503 || lowerMsg.includes("unavailable")) {
+      return res.status(503).json({
+        error:
+          "AlviaGPT's AI model is temporarily experiencing high demand. Please try again in a few seconds.",
+      });
+    }
+    if (status === 404 || lowerMsg.includes("not_found")) {
+      return res.status(502).json({
+        error:
+          "Configured Gemini model was not found or is unsupported for this API key.",
+      });
+    }
+    return res.status(502).json({
+      error: `AlviaGPT could not reach the AI service right now: ${cleanUpstreamMsg.slice(0, 160) || "Upstream error"}`,
+    });
+  }
+});
+
+// API route for Contact form submissions via Resend
+app.post("/api/email", async (req, res) => {
+  try {
+    const { from_name, from_email, subject, message } = req.body ?? {};
+
+    if (
+      typeof from_name !== "string" ||
+      typeof from_email !== "string" ||
+      typeof subject !== "string" ||
+      typeof message !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Name, email, subject, and message are all required.",
+      });
+    }
+
+    const cleanName = stripHeaderNewlines(from_name);
+    const cleanEmail = stripHeaderNewlines(from_email);
+    const cleanSubject = stripHeaderNewlines(subject);
+    const cleanMessage = message.trim();
+
+    if (!cleanName || cleanName.length > 120) {
+      return res.status(400).json({
+        success: false,
+        error: "Please provide a valid name (1–120 characters).",
+      });
+    }
+    if (
+      !cleanEmail ||
+      cleanEmail.length > 254 ||
+      !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail)
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Please provide a valid email address.",
+      });
+    }
+    if (!cleanSubject || cleanSubject.length > 200) {
+      return res.status(400).json({
+        success: false,
+        error: "Please provide a valid subject (1–200 characters).",
+      });
+    }
+    if (!cleanMessage || cleanMessage.length > 5000) {
+      return res.status(400).json({
+        success: false,
+        error: "Please provide a message (1–5000 characters).",
+      });
+    }
+
+    const resendApiKey = process.env.RESEND_API_KEY?.trim();
+    if (!isValidSecret(resendApiKey)) {
+      return res.status(503).json({
+        success: false,
+        error:
+          "Email delivery service is not configured on the server (missing RESEND_API_KEY). Please email alvianoronha7@gmail.com directly.",
+      });
+    }
+
+    const fromAddress =
+      process.env.CONTACT_FROM_EMAIL?.trim() ||
+      "Alvia Portfolio <onboarding@resend.dev>";
+    const toAddress =
+      process.env.CONTACT_TO_EMAIL?.trim() || "alvianoronha7@gmail.com";
+
+    const emailBodyText = [
+      "New Portfolio Contact Message",
+      "-----------------------------",
+      `Name: ${cleanName}`,
+      `Email: ${cleanEmail}`,
+      `Subject: ${cleanSubject}`,
+      "",
+      "Message:",
+      cleanMessage,
+    ].join("\n");
+
+    const resendRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromAddress,
+        to: [toAddress],
+        reply_to: cleanEmail,
+        subject: `[Portfolio] ${cleanSubject}`,
+        text: emailBodyText,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const resendData = await resendRes.json().catch(() => null);
+
+    if (!resendRes.ok) {
+      console.error("Resend API error:", resendRes.status, resendData);
+      return res.status(502).json({
+        success: false,
+        error:
+          resendData?.message ||
+          "Email provider could not deliver the message. Please email alvianoronha7@gmail.com directly.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      id: resendData?.id,
+      message: "Message delivered successfully!",
+    });
+  } catch (err: any) {
+    console.error("Express /api/email error:", err);
+    return res.status(502).json({
+      success: false,
+      error:
+        "Unable to reach the email service right now. Please email alvianoronha7@gmail.com directly.",
+    });
+  }
+});
+
+const isProd = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+
+if (!isProd) {
+  const setupVite = async () => {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  };
+  setupVite().catch((err) => {
+    console.error("Vite server initialization failed:", err);
+  });
+} else {
+  const distPath = path.join(process.cwd(), "dist");
+  app.use(express.static(distPath));
+  app.get("*", (req, res, next) => {
+    res.sendFile(path.join(distPath, "index.html"), (err) => {
+      if (err) next();
+    });
+  });
+}
+
+if (process.env.VERCEL !== "1") {
+  const PORT = 3000;
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server starting on port ${PORT}`);
+    console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
+  });
+}
+
+export default app;

@@ -1,0 +1,254 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Light Mode – Baby Pink & Rose Gold */
+:root {
+  --bg: #FFF5F7;
+  --bg-section: #FFFFFF;
+  --bg-inner: #FFFFFF;
+  --text: #633B4B;
+  --text-secondary: #967985;
+  --accent: #E9A6BA;
+  --accent-secondary: #D58BA4;
+  --accent-ink: #A3536F;
+  --accent-fg: #4A2635;
+  --border: #F0DDE4;
+  --hover-bg: #FCEAF0;
+  --bead: #E6CDD6;
+  --bead-hover: #D58BA4;
+  --card-shadow: 0 1px 3px rgba(99, 59, 75, 0.04), 0 6px 18px rgba(99, 59, 75, 0.05);
+  --card-shadow-hover: 0 8px 24px rgba(213, 139, 164, 0.16), 0 2px 6px rgba(99, 59, 75, 0.05);
+}
+
+/* Dark Mode – Charcoal & Rose Gold */
+[data-theme="dark"],
+.dark {
+  --bg: #211821;
+  --bg-section: #291F29;
+  --bg-inner: #302530;
+  --text: #FFF5F7;
+  --text-secondary: #D1B9C3;
+  --accent: #E9A6BA;
+  --accent-secondary: #D58BA4;
+  --accent-ink: #E9A6BA;
+  --accent-fg: #211821;
+  --border: #493744;
+  --hover-bg: #40303D;
+  --bead: #493744;
+  --bead-hover: #E9A6BA;
+  --card-shadow: 0 2px 10px rgba(15, 10, 15, 0.4), 0 8px 24px rgba(15, 10, 15, 0.3);
+  --card-shadow-hover: 0 10px 28px rgba(15, 10, 15, 0.55), 0 2px 8px rgba(233, 166, 186, 0.12);
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease;
+  overflow-x: hidden;
+}
+
+/* Smooth theme transition across containers */
+header,
+footer,
+section,
+.bento-card,
+.wentry,
+.pcard {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, box-shadow 0.3s ease, transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* Typography & Skill Pill Helpers */
+.key-stack-title {
+  color: var(--text-secondary);
+}
+
+.key-stack-pill {
+  background-color: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.key-stack-pill:hover {
+  background-color: var(--hover-bg);
+  border-color: var(--accent-secondary);
+  color: var(--accent-ink);
+}
+
+.key-stack-footer {
+  color: var(--text-secondary);
+}
+
+.timeline-title {
+  color: var(--text);
+}
+
+.timeline-meta {
+  color: var(--text-secondary);
+}
+
+.timeline-desc {
+  color: var(--text-secondary);
+}
+
+.highlight-iedc {
+  color: var(--accent-ink);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bead);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--bead-hover);
+}
+
+/* Refined Card Surfaces */
+.bento-card {
+  background-color: var(--bg-inner);
+  border: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+}
+
+.bento-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-secondary);
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* Subtle Stars Background (Dark Mode) */
+.stars-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.star {
+  position: absolute;
+  background: #E9A6BA;
+  border-radius: 50%;
+  opacity: 0;
+  animation: starTwinkle 4s infinite ease-in-out;
+}
+
+@keyframes starTwinkle {
+  0%, 100% { opacity: 0; transform: scale(0.5); }
+  50% { opacity: 0.35; transform: scale(1.1); }
+}
+
+/* Custom Eye animations and SVG tracking */
+.eye-pupil {
+  transition: transform 0.1s ease-out;
+}
+
+/* Chat bubble animations */
+@keyframes bubbleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.chat-bubble-float {
+  animation: bubbleFloat 3s infinite ease-in-out;
+}
+
+/* Loading dots typing row */
+.typing-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+}
+.tr-dot {
+  width: 6px;
+  height: 6px;
+  background-color: currentColor;
+  border-radius: 50%;
+  opacity: 0.4;
+  animation: dotPulse 1.2s infinite ease-in-out;
+}
+.tr-dot:nth-child(2) { animation-delay: 0.2s; }
+.tr-dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes dotPulse {
+  0%, 100% { transform: scale(0.8); opacity: 0.4; }
+  50% { transform: scale(1.2); opacity: 1; }
+}
+
+/* Project detail stacking cards custom style */
+.pcard {
+  position: sticky;
+}
+
+/* Page Slide/Transition overlay styles */
+.wipe-reveal {
+  animation: wipeIn 0.8s cubic-bezier(0.85, 0, 0.15, 1) both;
+}
+@keyframes wipeIn {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+/* Scroll Reveal animation */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Infinite Horizontal Marquee Ticker */
+.ticker-container {
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+  mask-image: linear-gradient(to right, transparent, white 15%, white 85%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, white 15%, white 85%, transparent);
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: scrollTicker 20s linear infinite;
+}
+
+.ticker-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes scrollTicker {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
