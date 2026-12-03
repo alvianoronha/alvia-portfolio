@@ -51,6 +51,7 @@ export function Chatbot() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const messageContainerRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
+  const isSendingRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -132,7 +133,7 @@ export function Chatbot() {
   };
 
   const handleSendMessage = async (textToSend?: string) => {
-    if (isTyping) return;
+    if (isSendingRef.current || isTyping) return;
 
     const query = (textToSend ?? input).trim();
     if (!query) return;
@@ -149,16 +150,18 @@ export function Chatbot() {
 
     const conversationToSend = [...messages, newUserMsg]
       .filter((m) => m.id !== "welcome" && !m.isError)
+      .slice(-6)
       .map((m) => ({
         role: m.role,
         content: m.content,
       }));
 
+    isSendingRef.current = true;
     setMessages((prev) => [...prev, newUserMsg]);
     setIsTyping(true);
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 18000);
 
     try {
       const res = await fetch("/api/chat", {
@@ -213,6 +216,7 @@ export function Chatbot() {
       ]);
     } finally {
       window.clearTimeout(timeoutId);
+      isSendingRef.current = false;
       setIsTyping(false);
     }
   };

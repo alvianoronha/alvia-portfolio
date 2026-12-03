@@ -6,200 +6,22 @@
 import express from "express";
 import path from "path";
 import dotenv from "dotenv";
-import { GoogleGenAI, Content } from "@google/genai";
+import { GoogleGenAI, Content, ThinkingLevel } from "@google/genai";
 
 if (process.env.NODE_ENV !== "production") {
   dotenv.config();
 }
 
-const KB = [
-  {
-    tags: [
-      "who",
-      "alvia",
-      "noronha",
-      "about",
-      "herself",
-      "introduce",
-      "person",
-      "graduate",
-      "background",
-      "she",
-      "location",
-      "shivamogga",
-      "shimoga",
-    ],
-    content:
-      "Alvia Noronha is an Artificial Intelligence and Machine Learning Engineering graduate based in Shivamogga, Karnataka, India. Her experience spans Machine Learning, Data Analytics, Python, SQL, and Full-Stack Development, and she is focused on Data Science, Machine Learning, Data Analytics, and AI Engineering roles.",
-  },
-  {
-    tags: [
-      "education",
-      "cgpa",
-      "grade",
-      "marks",
-      "score",
-      "jnnce",
-      "college",
-      "school",
-      "puc",
-      "degree",
-    ],
-    content:
-      "Alvia Noronha holds a Bachelor of Engineering in Artificial Intelligence and Machine Learning from Jawaharlal Nehru New College of Engineering, Shimoga, India (2022–2026) with a CGPA of 8.9. Earlier, she completed her Pre-University Course at St. Joseph's Aksharadhama PU College (2020–2022) with 85.6%, and 10th Standard (KSEEB) at Mary Immaculate Girls High School (2020) with 82.56%.",
-  },
-  {
-    tags: [
-      "project",
-      "churnradar",
-      "churn",
-      "saas",
-      "revenue",
-      "prediction",
-      "power bi",
-      "fastapi",
-      "histgradientboosting",
-    ],
-    content:
-      "ChurnRadar – Customer Churn Prediction and Revenue Rescue is Alvia Noronha's featured Data Science, Machine Learning, and Business Intelligence project. It is an end-to-end B2B SaaS churn prediction system built with Python, SQL, PostgreSQL, Pandas, NumPy, Scikit-learn, FastAPI, React.js, Power BI, and DAX, using HistGradientBoosting, point-in-time feature engineering, and isotonic calibration, achieving 0.937 ROC AUC and 0.678 PR AUC on synthetic-data validation.",
-  },
-  {
-    tags: [
-      "project",
-      "research",
-      "companion",
-      "nlp",
-      "faiss",
-      "bm25",
-      "llm",
-      "offline",
-      "django",
-      "youtube",
-    ],
-    content:
-      "AI Research Companion is an offline AI-powered research assistant built with Python, FAISS, BM25, NLP, Local LLMs, Django, and React.js. It analyzes research papers and YouTube video content using semantic and keyword-based search, text summarization, and question generation while preserving data privacy through offline processing.",
-  },
-  {
-    tags: [
-      "project",
-      "queue",
-      "digital",
-      "token",
-      "supabase",
-      "typescript",
-      "tailwind",
-      "react",
-    ],
-    content:
-      "Digital Queue Management System is a responsive full-stack web application built with React.js, TypeScript, Tailwind CSS, and Supabase. It provides secure authentication, dynamic token generation, real-time queue updates, queue tracking, and wait-time estimation.",
-  },
-  {
-    tags: [
-      "experience",
-      "internship",
-      "work",
-      "arhitha",
-      "agrobot",
-      "ekathva",
-      "jnnacm",
-      "treasurer",
-      "acm",
-    ],
-    content:
-      "Alvia Noronha's experience includes Full-Stack and App Development Intern at Arhitha Agrobot Pvt Ltd. in Bangalore (January 2026 – Present) building an agricultural operations platform with Node.js, Express.js, React.js, PostgreSQL, and Prisma ORM; Full Stack Development Intern at Ekathva Innovations Pvt Ltd. in Shimoga (September 2024 – July 2025); and Joint-Treasurer at JNNACM Student Chapter at JNNCE, Shimoga (December 2024 – December 2025).",
-  },
-  {
-    tags: [
-      "skills",
-      "tech",
-      "stack",
-      "programming",
-      "python",
-      "sql",
-      "react",
-      "power bi",
-      "languages",
-      "soft",
-      "tools",
-      "databases",
-    ],
-    content:
-      "Alvia's technical skills include Programming (Python, C, JavaScript, SQL), Data Analytics (Data Analysis, Data Visualization, Power BI, Microsoft Excel, A/B Testing), Machine Learning and AI (Machine Learning, Deep Learning, NLP, Semantic Search, Scikit-learn, FAISS, BM25), Libraries (Pandas, NumPy, Scikit-learn), Web Development (HTML, CSS, React.js, Node.js, Express.js, TypeScript, Tailwind CSS, FastAPI), Databases (PostgreSQL, MySQL, Supabase, Prisma ORM), and Tools (Git, GitHub, Jupyter Notebook, Google Colab, VS Code). Her soft skills are Leadership, Team Collaboration, Problem Solving, Communication, and Time Management, and she speaks English, Hindi, Kannada, and Konkani.",
-  },
-  {
-    tags: [
-      "certifications",
-      "certificate",
-      "nptel",
-      "iit",
-      "great learning",
-      "linkedin learning",
-      "cloud",
-      "cyber",
-    ],
-    content:
-      "Alvia's certifications include Cloud Computing from NPTEL (IIT Kharagpur), Cyber Security and Privacy from NPTEL (IIT Madras), Data Structures in C and Python for Data Analysis from Great Learning Academy, and Networking Foundations from LinkedIn Learning.",
-  },
-  {
-    tags: ["contact", "email", "phone", "linkedin", "github", "reach", "hire"],
-    content:
-      "You can contact Alvia Noronha via email at alvianoronha7@gmail.com or phone at 8762468068. She is based in Shivamogga, Karnataka, India, with profiles at linkedin.com/in/alvia-noronha-1b52502ab and github.com/alvianoronha.",
-  },
-];
-
-function retrieve(query: string, topK: number = 3): string[] {
-  const q = query.toLowerCase();
-  const words = q.split(/\s+/).filter((w) => w.length > 2);
-  const scored = KB.map((chunk) => {
-    let score = 0;
-    chunk.tags.forEach((tag) => {
-      if (q.includes(tag)) score += 3;
-    });
-    words.forEach((w) => {
-      chunk.tags.forEach((tag) => {
-        if (tag.includes(w) || w.includes(tag)) score += 1;
-      });
-      if (w.length > 3 && chunk.content.toLowerCase().includes(w)) {
-        score += 2;
-      }
-    });
-    return { chunk, score };
-  });
-
-  const results = scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, topK)
-    .filter((x) => x.score > 0);
-
-  if (results.length === 0) {
-    return [KB[0].content, KB[6].content];
-  }
-  return results.map((x) => x.chunk.content);
-}
-
-function buildPrompt(query: string): string {
-  const topChunks = retrieve(query, 4);
-  const remainingChunks = KB.map((entry) => entry.content).filter(
-    (content) => !topChunks.includes(content)
-  );
-  const context =
-    "\n=== MOST RELEVANT INFO ===\n" +
-    topChunks.join("\n\n") +
-    (remainingChunks.length > 0
-      ? "\n\n=== ADDITIONAL PORTFOLIO FACTS ===\n" + remainingChunks.join("\n\n")
-      : "");
-  return (
-    "You are AlviaGPT, an assistant on Alvia Noronha's portfolio website.\n" +
-    "Rules:\n" +
-    "- Answer in 2-4 clear, natural sentences. Be friendly and informative.\n" +
-    "- Do NOT use emojis, bullet points, asterisks, or any special symbols.\n" +
-    '- Write in plain flowing prose. If listing things, use "and" or commas naturally.\n' +
-    "- Only answer about Alvia Noronha. For anything else redirect to alvianoronha7@gmail.com.\n" +
-    "- When mentioning ChurnRadar metrics (0.937 ROC AUC, 0.678 PR AUC), note that they are from synthetic-data validation.\n" +
-    "- Use ONLY the provided context below. Never invent information.\n" +
-    context
-  );
-}
+const PORTFOLIO_SYSTEM_PROMPT =
+  "You are AlviaGPT, the portfolio assistant for Alvia Noronha. " +
+  "Answer concisely in 2-4 clear sentences (under 150 words) in plain flowing prose without emojis, bullet points, asterisks, or markdown symbols. " +
+  "Use only the facts below, note that ChurnRadar's 0.937 ROC AUC and 0.678 PR AUC come from synthetic-data validation, and redirect off-topic questions to alvianoronha7@gmail.com.\n\n" +
+  "PROFILE: Alvia Noronha is an AI & ML Engineering graduate in Shivamogga, Karnataka, India (email: alvianoronha7@gmail.com, phone: 8762468068, GitHub: github.com/alvianoronha, LinkedIn: linkedin.com/in/alvia-noronha-1b52502ab), targeting Data Science, Machine Learning, Data Analytics, and AI Engineering roles.\n" +
+  "EDUCATION: B.E. in AI & ML at Jawaharlal Nehru New College of Engineering, Shimoga (2022-2026, CGPA 8.9); Pre-University at St. Joseph's Aksharadhama PU College (2020-2022, 85.6%); 10th Standard KSEEB at Mary Immaculate Girls High School (2020, 82.56%).\n" +
+  "EXPERIENCE: Full-Stack and App Development Intern at Arhitha Agrobot Pvt Ltd., Bangalore (Jan 2026-Present) building an agricultural operations platform (labour hiring, trading, production calculator, analytics dashboard) with Node.js, Express.js, React.js, PostgreSQL, and Prisma ORM; Full Stack Development Intern at Ekathva Innovations Pvt Ltd., Shimoga (Sep 2024-Jul 2025) building web apps with HTML, CSS, and JavaScript; Joint-Treasurer at JNNACM Student Chapter, JNNCE Shimoga (Dec 2024-Dec 2025).\n" +
+  "PROJECTS: 1) ChurnRadar (featured): B2B SaaS customer churn prediction and revenue rescue platform built with Python, SQL, PostgreSQL, Pandas, NumPy, Scikit-learn, FastAPI, React.js, Power BI, and DAX using HistGradientBoosting, point-in-time features, and isotonic calibration (0.937 ROC AUC, 0.678 PR AUC on synthetic-data validation). 2) AI Research Companion: offline NLP research paper and YouTube analyzer using Python, FAISS, BM25, Local LLMs, Django, and React.js. 3) Digital Queue Management System: responsive queue and token app using React.js, TypeScript, Tailwind CSS, and Supabase.\n" +
+  "SKILLS: Programming (Python, C, JavaScript, SQL); Data Analytics (Data Analysis, Data Visualization, Power BI, Excel, A/B Testing); ML & AI (Machine Learning, Deep Learning, NLP, Semantic Search, Scikit-learn, FAISS, BM25, Pandas, NumPy); Web & DB (HTML, CSS, React.js, Node.js, Express.js, TypeScript, Tailwind CSS, FastAPI, PostgreSQL, MySQL, Supabase, Prisma ORM); Tools (Git, GitHub, Jupyter, Google Colab, VS Code); Soft skills (Leadership, Team Collaboration, Problem Solving, Communication, Time Management); Languages (English, Hindi, Kannada, Konkani).\n" +
+  "CERTIFICATIONS: Cloud Computing (NPTEL, IIT Kharagpur); Cyber Security and Privacy (NPTEL, IIT Madras); Data Structures in C and Python for Data Analysis (Great Learning Academy); Networking Foundations (LinkedIn Learning).";
 
 function isValidSecret(key: string | undefined): boolean {
   if (!key) return false;
@@ -242,10 +64,29 @@ app.use(
 );
 
 const GEMINI_CHAT_MODEL = "gemini-3.1-flash-lite";
-const GEMINI_MAX_RETRIES = 2;
-const GEMINI_TIMEOUT_MS = 20000;
+const GEMINI_MAX_RETRIES = 1;
+const GEMINI_TIMEOUT_MS = 15000;
 const GEMINI_ATTEMPT_TIMEOUT_MS = 10000;
-const GEMINI_BASE_BACKOFF_MS = 500;
+const GEMINI_BASE_BACKOFF_MS = 350;
+const MAX_CHAT_HISTORY_MESSAGES = 6;
+
+let cachedGeminiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+
+function getGeminiClient(apiKey: string): GoogleGenAI {
+  if (cachedGeminiClient && cachedGeminiClient.apiKey === apiKey) {
+    return cachedGeminiClient.client;
+  }
+  const client = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+  cachedGeminiClient = { apiKey, client };
+  return client;
+}
 
 export function parseRetryAfterMs(err: any): number | null {
   const headerValue =
@@ -314,6 +155,34 @@ function isRetryableGeminiError(err: any): boolean {
   );
 }
 
+function runWithAbortRace<T>(
+  signal: AbortSignal,
+  fn: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason || new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const onAbort = () => {
+      reject(signal.reason || new DOMException("Aborted", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve()
+      .then(() => fn(signal))
+      .then(
+        (val) => {
+          signal.removeEventListener("abort", onAbort);
+          resolve(val);
+        },
+        (err) => {
+          signal.removeEventListener("abort", onAbort);
+          reject(err);
+        }
+      );
+  });
+}
+
 export async function generateWithRetry<T>(
   runAttempt: (signal: AbortSignal) => Promise<T>,
   options?: {
@@ -335,7 +204,7 @@ export async function generateWithRetry<T>(
   const deadline = Date.now() + timeoutMs;
   const overallController = new AbortController();
   const overallTimer = setTimeout(
-    () => overallController.abort(new Error("Request timed out")),
+    () => overallController.abort(Object.assign(new Error("AlviaGPT request timed out."), { status: 504, name: "TimeoutError" })),
     timeoutMs
   );
 
@@ -343,10 +212,10 @@ export async function generateWithRetry<T>(
     const totalAttempts = maxRetries + 1;
     for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       if (overallController.signal.aborted || Date.now() >= deadline) {
-        const timeoutErr: any = new Error("AlviaGPT request timed out.");
-        timeoutErr.status = 504;
-        timeoutErr.name = "TimeoutError";
-        throw timeoutErr;
+        throw Object.assign(new Error("AlviaGPT request timed out."), {
+          status: 504,
+          name: "TimeoutError",
+        });
       }
 
       const remainingBeforeAttempt = Math.max(1, deadline - Date.now());
@@ -358,18 +227,31 @@ export async function generateWithRetry<T>(
       overallController.signal.addEventListener("abort", onOverallAbort, { once: true });
       const attemptTimer = setTimeout(() => {
         timedOutThisAttempt = true;
-        attemptController.abort(new Error("Attempt timed out"));
+        attemptController.abort(
+          Object.assign(new Error("AlviaGPT attempt timed out."), {
+            status: 504,
+            name: "AttemptTimeoutError",
+          })
+        );
       }, perAttemptMs);
 
+      const attemptStart = Date.now();
       try {
-        const result = await runAttempt(attemptController.signal);
+        const result = await runWithAbortRace(attemptController.signal, runAttempt);
+        console.info(
+          `[AlviaGPT] model=${GEMINI_CHAT_MODEL} attempt=${attempt} status=200 durationMs=${Date.now() - attemptStart}`
+        );
         return { result, attempts: attempt };
       } catch (callErr: any) {
+        const attemptMs = Date.now() - attemptStart;
         if (overallController.signal.aborted) {
-          const timeoutErr: any = new Error("AlviaGPT request timed out.");
-          timeoutErr.status = 504;
-          timeoutErr.name = "TimeoutError";
-          throw timeoutErr;
+          console.warn(
+            `[AlviaGPT] model=${GEMINI_CHAT_MODEL} attempt=${attempt} overallTimeoutMs=${attemptMs}`
+          );
+          throw Object.assign(new Error("AlviaGPT request timed out."), {
+            status: 504,
+            name: "TimeoutError",
+          });
         }
 
         const effectiveErr: any = timedOutThisAttempt
@@ -378,6 +260,10 @@ export async function generateWithRetry<T>(
               name: "AttemptTimeoutError",
             })
           : callErr;
+
+        console.warn(
+          `[AlviaGPT] model=${GEMINI_CHAT_MODEL} attempt=${attempt} status=${getHttpStatusFromError(effectiveErr) || effectiveErr?.name || "error"} durationMs=${attemptMs}`
+        );
 
         const canRetry = isRetryableGeminiError(effectiveErr) && attempt < totalAttempts;
         if (!canRetry) {
@@ -394,7 +280,7 @@ export async function generateWithRetry<T>(
 
         const retryAfterMs = parseRetryAfterMs(effectiveErr);
         const exponentialMs = baseBackoffMs * 2 ** (attempt - 1);
-        const jitterMs = Math.floor(Math.random() * 250);
+        const jitterMs = Math.floor(Math.random() * 150);
         const rawDelayMs =
           retryAfterMs !== null ? Math.max(retryAfterMs, exponentialMs) : exponentialMs + jitterMs;
         const delayMs = Math.min(rawDelayMs, Math.max(0, remainingMs - 100));
@@ -416,6 +302,7 @@ export async function generateWithRetry<T>(
 
 // API router for Portfolio Chatbot (AlviaGPT)
 app.post("/api/chat", async (req, res) => {
+  const reqStart = Date.now();
   try {
     const { messages } = req.body ?? {};
     if (!Array.isArray(messages) || messages.length === 0) {
@@ -430,10 +317,10 @@ app.post("/api/chat", async (req, res) => {
           typeof m.content === "string" &&
           m.content.trim().length > 0
       )
-      .slice(-20)
+      .slice(-MAX_CHAT_HISTORY_MESSAGES)
       .map((m: any) => ({
         role: m.role as "user" | "assistant",
-        content: m.content.trim().slice(0, 2000),
+        content: m.content.trim().slice(0, 1500),
       }));
 
     if (sanitized.length === 0) {
@@ -455,13 +342,7 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    const combinedQuery = sanitized
-      .filter((m) => m.role === "user")
-      .slice(-3)
-      .map((m) => m.content)
-      .join(" ");
     const question = lastMessage.content;
-    const sysInstruction = buildPrompt(combinedQuery || question);
 
     // Build alternating Gemini chat history starting with a user turn
     const priorMessages = sanitized.slice(0, -1);
@@ -493,27 +374,25 @@ app.post("/api/chat", async (req, res) => {
       { role: "user", parts: [{ text: finalQuestion }] },
     ];
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
+    const ai = getGeminiClient(apiKey as string);
+    const prepMs = Date.now() - reqStart;
 
-    const { result: response } = await generateWithRetry((signal) =>
+    const { result: response, attempts } = await generateWithRetry((signal) =>
       ai.models.generateContent({
         model: GEMINI_CHAT_MODEL,
         contents,
         config: {
-          systemInstruction: sysInstruction,
+          systemInstruction: PORTFOLIO_SYSTEM_PROMPT,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           abortSignal: signal,
         },
       })
     );
 
     const reply = response?.text?.trim();
+    console.info(
+      `[AlviaGPT] completed model=${GEMINI_CHAT_MODEL} historyCount=${sanitized.length} prepMs=${prepMs} attempts=${attempts} totalMs=${Date.now() - reqStart}`
+    );
 
     if (!reply) {
       return res.status(502).json({
@@ -532,7 +411,10 @@ app.post("/api/chat", async (req, res) => {
       ],
     });
   } catch (err: any) {
-    console.error("Express /api/chat error:", err);
+    console.error(
+      `Express /api/chat error (model=${GEMINI_CHAT_MODEL}, totalMs=${Date.now() - reqStart}):`,
+      err
+    );
     const status = getHttpStatusFromError(err) || 500;
     const rawMsg = String(err?.message || "");
     const lowerMsg = rawMsg.toLowerCase();
