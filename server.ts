@@ -7,7 +7,6 @@ import express from "express";
 import path from "path";
 import dotenv from "dotenv";
 import { GoogleGenAI, Content } from "@google/genai";
-import { createServer as createViteServer } from "vite";
 
 if (process.env.NODE_ENV !== "production") {
   dotenv.config();
@@ -179,8 +178,16 @@ function retrieve(query: string, topK: number = 3): string[] {
 }
 
 function buildPrompt(query: string): string {
-  const chunks = retrieve(query, 3);
-  const context = "\n=== RELEVANT INFO ===\n" + chunks.join("\n\n");
+  const topChunks = retrieve(query, 4);
+  const remainingChunks = KB.map((entry) => entry.content).filter(
+    (content) => !topChunks.includes(content)
+  );
+  const context =
+    "\n=== MOST RELEVANT INFO ===\n" +
+    topChunks.join("\n\n") +
+    (remainingChunks.length > 0
+      ? "\n\n=== ADDITIONAL PORTFOLIO FACTS ===\n" + remainingChunks.join("\n\n")
+      : "");
   return (
     "You are AlviaGPT, an assistant on Alvia Noronha's portfolio website.\n" +
     "Rules:\n" +
@@ -275,8 +282,13 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
+    const combinedQuery = sanitized
+      .filter((m) => m.role === "user")
+      .slice(-3)
+      .map((m) => m.content)
+      .join(" ");
     const question = lastMessage.content;
-    const sysInstruction = buildPrompt(question);
+    const sysInstruction = buildPrompt(combinedQuery || question);
 
     // Build alternating Gemini chat history starting with a user turn
     const priorMessages = sanitized.slice(0, -1);
@@ -293,13 +305,19 @@ app.post("/api/chat", async (req, res) => {
         history.push({ role: geminiRole, parts: [{ text: msg.content }] });
       }
     }
+
+    let finalQuestion = question;
     if (history.length > 0 && history[history.length - 1].role === "user") {
-      history.pop();
+      const trailingUser = history.pop();
+      const trailingText = trailingUser?.parts?.[0]?.text;
+      if (trailingText) {
+        finalQuestion = `${trailingText}\n${question}`;
+      }
     }
 
     const contents: Content[] = [
       ...history,
-      { role: "user", parts: [{ text: question }] },
+      { role: "user", parts: [{ text: finalQuestion }] },
     ];
 
     const ai = new GoogleGenAI({
@@ -471,11 +489,27 @@ app.post("/api/email", async (req, res) => {
       });
     }
 
+    const rawFrom = process.env.CONTACT_FROM_EMAIL
+      ? stripHeaderNewlines(process.env.CONTACT_FROM_EMAIL)
+      : "";
     const fromAddress =
-      process.env.CONTACT_FROM_EMAIL?.trim() ||
-      "Alvia Portfolio <onboarding@resend.dev>";
+      rawFrom && isValidSecret(rawFrom)
+        ? rawFrom
+        : "Alvia Portfolio <onboarding@resend.dev>";
+
+    const rawTo = process.env.CONTACT_TO_EMAIL
+      ? stripHeaderNewlines(process.env.CONTACT_TO_EMAIL)
+      : "";
     const toAddress =
-      process.env.CONTACT_TO_EMAIL?.trim() || "alvianoronha7@gmail.com";
+      rawTo && isValidSecret(rawTo) ? rawTo : "alvianoronha7@gmail.com";
+
+    if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(toAddress)) {
+      return res.status(500).json({
+        success: false,
+        error:
+          "Server recipient email (CONTACT_TO_EMAIL) is invalid. Please email alvianoronha7@gmail.com directly.",
+      });
+    }
 
     const emailBodyText = [
       "New Portfolio Contact Message",
@@ -508,6 +542,21 @@ app.post("/api/email", async (req, res) => {
 
     if (!resendRes.ok) {
       console.error("Resend API error:", resendRes.status, resendData);
+      if (resendRes.status === 401) {
+        return res.status(401).json({
+          success: false,
+          error:
+            "Email service authentication failed (invalid RESEND_API_KEY). Please email alvianoronha7@gmail.com directly.",
+        });
+      }
+      if (resendRes.status === 403) {
+        return res.status(403).json({
+          success: false,
+          error:
+            resendData?.message ||
+            "Sender or domain is not verified in Resend. Verify your domain or set CONTACT_FROM_EMAIL to a verified Resend sender.",
+        });
+      }
       return res.status(502).json({
         success: false,
         error:
@@ -531,30 +580,42 @@ app.post("/api/email", async (req, res) => {
   }
 });
 
-const isProd = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+// Ensure unmatched /api/* requests always return JSON rather than SPA HTML
+app.use("/api", (_req, res) => {
+  return res.status(404).json({ error: "API route not found." });
+});
 
-if (!isProd) {
-  const setupVite = async () => {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
-    });
-    app.use(vite.middlewares);
-  };
-  setupVite().catch((err) => {
-    console.error("Vite server initialization failed:", err);
-  });
-} else {
-  const distPath = path.join(process.cwd(), "dist");
-  app.use(express.static(distPath));
-  app.get("*", (req, res, next) => {
-    res.sendFile(path.join(distPath, "index.html"), (err) => {
-      if (err) next();
-    });
-  });
-}
+const isServerless = Boolean(
+  process.env.VERCEL ||
+    process.env.VERCEL_ENV ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.NOW_REGION
+);
+const isProd = process.env.NODE_ENV === "production" || isServerless;
 
-if (process.env.VERCEL !== "1") {
+if (!isServerless) {
+  if (!isProd) {
+    const setupVite = async () => {
+      const { createServer: createViteServer } = await import("vite");
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: "spa",
+      });
+      app.use(vite.middlewares);
+    };
+    setupVite().catch((err) => {
+      console.error("Vite server initialization failed:", err);
+    });
+  } else {
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    app.get("*", (req, res, next) => {
+      res.sendFile(path.join(distPath, "index.html"), (err) => {
+        if (err) next();
+      });
+    });
+  }
+
   const PORT = 3000;
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server starting on port ${PORT}`);

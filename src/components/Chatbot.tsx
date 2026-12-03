@@ -8,28 +8,81 @@ import { Send, Mic, Sparkles, User, Bot, CornerDownLeft } from "lucide-react";
 import { Message } from "../types";
 import { PROFILE } from "../data";
 
+const STORAGE_KEY = "alviagpt_session_messages";
+
+const WELCOME_MESSAGE: Message = {
+  id: "welcome",
+  role: "assistant",
+  content:
+    "Hi! I am AlviaGPT, an AI assistant trained on Alvia Noronha's portfolio and resume. Ask me anything about ChurnRadar, AI Research Companion, Digital Queue Management System, her internships, skills, education, or certifications!",
+};
+
+function loadInitialMessages(): Message[] {
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return [WELCOME_MESSAGE];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return [WELCOME_MESSAGE];
+    }
+    const valid = parsed.filter(
+      (m: any) =>
+        m &&
+        typeof m.id === "string" &&
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string"
+    );
+    return valid.length > 0 ? valid : [WELCOME_MESSAGE];
+  } catch {
+    return [WELCOME_MESSAGE];
+  }
+}
+
+function createMessageId(suffix: string): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${suffix}`;
+}
+
 export function Chatbot() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        "Hi! I am AlviaGPT, an AI assistant trained on Alvia Noronha's portfolio and resume. Ask me anything about ChurnRadar, AI Research Companion, Digital Queue Management System, her internships, skills, education, or certifications!",
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(loadInitialMessages);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [isListening, setIsListening] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const messageContainerRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [messages]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    };
+  }, []);
+
   const handleVoiceInput = () => {
     if (isTyping) return;
+
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
 
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -38,7 +91,7 @@ export function Chatbot() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `${Date.now()}-voice`,
+          id: createMessageId("voice"),
           role: "assistant",
           content:
             "Voice input is not supported in this browser. Please type your question below.",
@@ -58,23 +111,24 @@ export function Chatbot() {
 
     recognition.onend = () => {
       setIsListening(false);
+      recognitionRef.current = null;
     };
 
     recognition.onresult = (event: any) => {
-      const speechToText = event.results[0][0].transcript;
-      setInput(speechToText);
+      const speechToText = event.results?.[0]?.[0]?.transcript;
+      if (typeof speechToText === "string") {
+        setInput(speechToText);
+      }
     };
 
     recognition.onerror = (err: any) => {
       console.error("Speech Recognition Error:", err);
       setIsListening(false);
+      recognitionRef.current = null;
     };
 
-    if (isListening) {
-      recognition.stop();
-    } else {
-      recognition.start();
-    }
+    recognitionRef.current = recognition;
+    recognition.start();
   };
 
   const handleSendMessage = async (textToSend?: string) => {
@@ -88,7 +142,7 @@ export function Chatbot() {
     }
 
     const newUserMsg: Message = {
-      id: `${Date.now()}-user`,
+      id: createMessageId("user"),
       role: "user",
       content: query,
     };
@@ -131,7 +185,7 @@ export function Chatbot() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `${Date.now()}-assistant`,
+          id: createMessageId("assistant"),
           role: "assistant",
           content: replyText,
         },
@@ -145,7 +199,7 @@ export function Chatbot() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `${Date.now()}-error`,
+          id: createMessageId("error"),
           role: "assistant",
           content: `${errorMessage} You can also contact Alvia Noronha directly at ${PROFILE.email}.`,
           isError: true,

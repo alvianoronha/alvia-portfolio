@@ -25,6 +25,7 @@ export function ContactPage() {
     message: "",
   });
   const [isSending, setIsSending] = useState(false);
+  const isSendingRef = useRef(false);
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error" | null;
@@ -54,14 +55,17 @@ export function ContactPage() {
       clearTimeout(toastTimerRef.current);
     }
     setToast({ message, type });
-    toastTimerRef.current = setTimeout(() => {
-      setToast({ message: "", type: null });
-    }, 5000);
+    toastTimerRef.current = setTimeout(
+      () => {
+        setToast({ message: "", type: null });
+      },
+      type === "error" ? 8000 : 5000
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSending) return;
+    if (isSendingRef.current || isSending) return;
 
     const trimmedName = formData.name.trim();
     const trimmedEmail = formData.email.trim();
@@ -89,6 +93,7 @@ export function ContactPage() {
       return;
     }
 
+    isSendingRef.current = true;
     setIsSending(true);
 
     try {
@@ -128,6 +133,7 @@ export function ContactPage() {
       console.error("Contact submission error:", err);
       triggerToast(errorMessage, "error");
     } finally {
+      isSendingRef.current = false;
       setIsSending(false);
     }
   };

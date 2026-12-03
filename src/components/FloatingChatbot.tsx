@@ -15,11 +15,16 @@ export function FloatingChatbot() {
         {isOpen ? <X size={26} /> : <MessageSquare size={26} />}
       </button>
 
-      {isOpen && (
-        <div className="fixed bottom-22 right-4 md:bottom-28 md:right-8 z-50 w-[calc(100vw-2rem)] sm:w-80 h-[400px] shadow-2xl rounded-2xl overflow-hidden border border-[var(--border)]">
-          <Chatbot />
-        </div>
-      )}
+      <div
+        aria-hidden={!isOpen}
+        className={
+          isOpen
+            ? "fixed bottom-22 right-4 md:bottom-28 md:right-8 z-50 w-[calc(100vw-2rem)] sm:w-80 h-[400px] shadow-2xl rounded-2xl overflow-hidden border border-[var(--border)]"
+            : "hidden"
+        }
+      >
+        <Chatbot />
+      </div>
     </>
   );
 }
