@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useRef, useEffect } from "react";
-import { Send, Mic, Sparkles, User, Bot, CornerDownLeft } from "lucide-react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
+import { Send, Sparkles, User, Bot, CornerDownLeft } from "lucide-react";
 import { Message } from "../types";
 import { PROFILE } from "../data";
+import { getContextualFaqs } from "../utils/chatbotFaqs";
 
 const STORAGE_KEY = "alviagpt_session_messages";
 
@@ -46,11 +47,9 @@ export function Chatbot() {
   const [messages, setMessages] = useState<Message[]>(loadInitialMessages);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const [isListening, setIsListening] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const messageContainerRef = useRef<HTMLDivElement>(null);
-  const recognitionRef = useRef<any>(null);
   const isSendingRef = useRef(false);
 
   useEffect(() => {
@@ -64,73 +63,6 @@ export function Chatbot() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
-
-  useEffect(() => {
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {
-          // Ignore cleanup errors
-        }
-      }
-    };
-  }, []);
-
-  const handleVoiceInput = () => {
-    if (isTyping) return;
-
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      return;
-    }
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: createMessageId("voice"),
-          role: "assistant",
-          content:
-            "Voice input is not supported in this browser. Please type your question below.",
-          isError: true,
-        },
-      ]);
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = "en-US";
-    recognition.interimResults = false;
-
-    recognition.onstart = () => {
-      setIsListening(true);
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
-
-    recognition.onresult = (event: any) => {
-      const speechToText = event.results?.[0]?.[0]?.transcript;
-      if (typeof speechToText === "string") {
-        setInput(speechToText);
-      }
-    };
-
-    recognition.onerror = (err: any) => {
-      console.error("Speech Recognition Error:", err);
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
-
-    recognitionRef.current = recognition;
-    recognition.start();
-  };
 
   const handleSendMessage = async (textToSend?: string) => {
     if (isSendingRef.current || isTyping) return;
@@ -221,12 +153,7 @@ export function Chatbot() {
     }
   };
 
-  const PRESETS = [
-    "Tell me about Alvia",
-    "What is ChurnRadar?",
-    "Tell me about AI Research Companion",
-    "List her skills and experience",
-  ];
+  const activeFaqs = useMemo(() => getContextualFaqs(messages), [messages]);
 
   return (
     <div className="flex flex-col h-full bg-[var(--bg-inner)] rounded-2xl border border-[var(--border)] overflow-hidden">
@@ -255,7 +182,7 @@ export function Chatbot() {
       {/* Messages View Area */}
       <div
         ref={messageContainerRef}
-        className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 min-h-[180px]"
+        className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 min-h-[110px]"
       >
         {messages.map((m) => (
           <div
@@ -309,17 +236,21 @@ export function Chatbot() {
         <div ref={chatEndRef} />
       </div>
 
-      {/* Preset Action Suggestions */}
-      {messages.length === 1 && (
-        <div className="px-4 pb-3 flex flex-wrap gap-1.5">
-          {PRESETS.map((preset) => (
+      {/* Persistent Contextual FAQ Suggestions */}
+      {!isTyping && activeFaqs.length > 0 && (
+        <div
+          aria-label="Suggested questions"
+          className="px-3 py-2 border-t border-[var(--border)] bg-[var(--bg-section)]/60 max-h-[96px] overflow-y-auto flex flex-wrap gap-1.5"
+        >
+          {activeFaqs.map((faq) => (
             <button
-              key={preset}
+              key={faq}
+              type="button"
               disabled={isTyping}
-              onClick={() => handleSendMessage(preset)}
-              className="text-[10px] px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent-secondary)] hover:bg-[var(--hover-bg)] text-[var(--text-secondary)] hover:text-[var(--accent-ink)] transition duration-200 cursor-pointer text-left disabled:opacity-50"
+              onClick={() => handleSendMessage(faq)}
+              className="text-[10px] leading-snug px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent-secondary)] hover:bg-[var(--hover-bg)] text-[var(--text-secondary)] hover:text-[var(--accent-ink)] transition duration-200 cursor-pointer text-left disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {preset}
+              {faq}
             </button>
           ))}
         </div>
@@ -331,7 +262,7 @@ export function Chatbot() {
           <input
             id="ci"
             type="text"
-            className="flex-1 bg-transparent px-3.5 py-2.5 pb-2.5 text-xs text-[var(--text)] placeholder:text-[var(--text-secondary)]/70 focus:outline-none pr-16 disabled:opacity-60"
+            className="flex-1 bg-transparent px-3.5 py-2.5 text-xs text-[var(--text)] placeholder:text-[var(--text-secondary)]/70 focus:outline-none pr-11 disabled:opacity-60"
             placeholder={isTyping ? "AlviaGPT is thinking..." : "Ask AlviaGPT..."}
             value={input}
             disabled={isTyping}
@@ -343,20 +274,7 @@ export function Chatbot() {
               }
             }}
           />
-          <div className="absolute right-2 flex items-center gap-1">
-            <button
-              onClick={handleVoiceInput}
-              aria-label="Use Microphone"
-              type="button"
-              disabled={isTyping}
-              className={`p-1.5 rounded-lg cursor-pointer transition disabled:opacity-40 ${
-                isListening
-                  ? "text-rose-500 bg-rose-500/10"
-                  : "text-[var(--text-secondary)] hover:text-[var(--accent-ink)] hover:bg-[var(--hover-bg)]"
-              }`}
-            >
-              <Mic className="w-4 h-4" />
-            </button>
+          <div className="absolute right-2 flex items-center">
             <button
               onClick={() => handleSendMessage()}
               aria-label="Send query"
@@ -368,7 +286,7 @@ export function Chatbot() {
             </button>
           </div>
         </div>
-        <div className="mt-1.5 text-[9px] text-[var(--text-secondary)] text-center flex items-center justify-center gap-1.5">
+        <div className="mt-1.5 text-[9px] text-[var(--text-secondary)] text-center flex items-center justify-center gap-1.5 px-1">
           <span>Type &amp; Enter or click the send button</span>
           <span className="flex items-center gap-0.5">
             <CornerDownLeft className="w-2.5 h-2.5" />
