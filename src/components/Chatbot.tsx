@@ -157,6 +157,9 @@ export function Chatbot() {
     setMessages((prev) => [...prev, newUserMsg]);
     setIsTyping(true);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -164,6 +167,7 @@ export function Chatbot() {
         body: JSON.stringify({
           messages: conversationToSend,
         }),
+        signal: controller.signal,
       });
 
       const data = await res.json().catch(() => null);
@@ -191,10 +195,12 @@ export function Chatbot() {
         },
       ]);
     } catch (err: unknown) {
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : "Unable to reach AlviaGPT right now.";
+      const isTimeout = err instanceof DOMException && err.name === "AbortError";
+      const errorMessage = isTimeout
+        ? "AlviaGPT took too long to respond. Please try again in a moment."
+        : err instanceof Error
+        ? err.message
+        : "Unable to reach AlviaGPT right now.";
       console.error("AlviaGPT error:", err);
       setMessages((prev) => [
         ...prev,
@@ -206,6 +212,7 @@ export function Chatbot() {
         },
       ]);
     } finally {
+      window.clearTimeout(timeoutId);
       setIsTyping(false);
     }
   };

@@ -241,6 +241,179 @@ app.use(
   }
 );
 
+const GEMINI_CHAT_MODEL = "gemini-3.1-flash-lite";
+const GEMINI_MAX_RETRIES = 2;
+const GEMINI_TIMEOUT_MS = 20000;
+const GEMINI_ATTEMPT_TIMEOUT_MS = 10000;
+const GEMINI_BASE_BACKOFF_MS = 500;
+
+export function parseRetryAfterMs(err: any): number | null {
+  const headerValue =
+    err?.response?.headers?.get?.("retry-after") ??
+    err?.headers?.["retry-after"] ??
+    err?.retryAfter;
+
+  if (typeof headerValue === "number" && Number.isFinite(headerValue) && headerValue >= 0) {
+    return headerValue * 1000;
+  }
+  if (typeof headerValue === "string" && headerValue.trim()) {
+    const trimmed = headerValue.trim();
+    const seconds = Number(trimmed);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return seconds * 1000;
+    }
+    const targetMs = Date.parse(trimmed);
+    if (!Number.isNaN(targetMs)) {
+      return Math.max(0, targetMs - Date.now());
+    }
+  }
+
+  const rawMsg = String(err?.message || "");
+  const match = rawMsg.match(/retry(?:\s+in|\s+after)?\s+(\d+(?:\.\d+)?)\s*s/i);
+  if (match) {
+    const parsedSec = Number(match[1]);
+    if (Number.isFinite(parsedSec) && parsedSec >= 0) {
+      return Math.ceil(parsedSec * 1000);
+    }
+  }
+  return null;
+}
+
+function getHttpStatusFromError(err: any): number {
+  if (typeof err?.status === "number") return err.status;
+  if (typeof err?.code === "number") return err.code;
+  const rawMsg = String(err?.message || "");
+  try {
+    const parsed = JSON.parse(rawMsg);
+    if (typeof parsed?.error?.code === "number") {
+      return parsed.error.code;
+    }
+  } catch {
+    // Ignore non-JSON error messages
+  }
+  return 0;
+}
+
+function isRetryableGeminiError(err: any): boolean {
+  if (err?.name === "AttemptTimeoutError") {
+    return true;
+  }
+  const status = getHttpStatusFromError(err);
+  if (status === 429 || status === 500 || status === 503) {
+    return true;
+  }
+  if (status >= 400 && status < 500) {
+    return false;
+  }
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("rate limit")
+  );
+}
+
+export async function generateWithRetry<T>(
+  runAttempt: (signal: AbortSignal) => Promise<T>,
+  options?: {
+    maxRetries?: number;
+    timeoutMs?: number;
+    attemptTimeoutMs?: number;
+    baseBackoffMs?: number;
+    sleep?: (ms: number) => Promise<void>;
+  }
+): Promise<{ result: T; attempts: number }> {
+  const maxRetries = options?.maxRetries ?? GEMINI_MAX_RETRIES;
+  const timeoutMs = options?.timeoutMs ?? GEMINI_TIMEOUT_MS;
+  const attemptTimeoutMs = options?.attemptTimeoutMs ?? GEMINI_ATTEMPT_TIMEOUT_MS;
+  const baseBackoffMs = options?.baseBackoffMs ?? GEMINI_BASE_BACKOFF_MS;
+  const sleep =
+    options?.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  const deadline = Date.now() + timeoutMs;
+  const overallController = new AbortController();
+  const overallTimer = setTimeout(
+    () => overallController.abort(new Error("Request timed out")),
+    timeoutMs
+  );
+
+  try {
+    const totalAttempts = maxRetries + 1;
+    for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+      if (overallController.signal.aborted || Date.now() >= deadline) {
+        const timeoutErr: any = new Error("AlviaGPT request timed out.");
+        timeoutErr.status = 504;
+        timeoutErr.name = "TimeoutError";
+        throw timeoutErr;
+      }
+
+      const remainingBeforeAttempt = Math.max(1, deadline - Date.now());
+      const perAttemptMs = Math.min(attemptTimeoutMs, remainingBeforeAttempt);
+      const attemptController = new AbortController();
+      let timedOutThisAttempt = false;
+
+      const onOverallAbort = () => attemptController.abort(overallController.signal.reason);
+      overallController.signal.addEventListener("abort", onOverallAbort, { once: true });
+      const attemptTimer = setTimeout(() => {
+        timedOutThisAttempt = true;
+        attemptController.abort(new Error("Attempt timed out"));
+      }, perAttemptMs);
+
+      try {
+        const result = await runAttempt(attemptController.signal);
+        return { result, attempts: attempt };
+      } catch (callErr: any) {
+        if (overallController.signal.aborted) {
+          const timeoutErr: any = new Error("AlviaGPT request timed out.");
+          timeoutErr.status = 504;
+          timeoutErr.name = "TimeoutError";
+          throw timeoutErr;
+        }
+
+        const effectiveErr: any = timedOutThisAttempt
+          ? Object.assign(new Error("AlviaGPT attempt timed out."), {
+              status: 504,
+              name: "AttemptTimeoutError",
+            })
+          : callErr;
+
+        const canRetry = isRetryableGeminiError(effectiveErr) && attempt < totalAttempts;
+        if (!canRetry) {
+          if (effectiveErr?.name === "AttemptTimeoutError") {
+            effectiveErr.name = "TimeoutError";
+          }
+          throw effectiveErr;
+        }
+
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 150) {
+          throw effectiveErr;
+        }
+
+        const retryAfterMs = parseRetryAfterMs(effectiveErr);
+        const exponentialMs = baseBackoffMs * 2 ** (attempt - 1);
+        const jitterMs = Math.floor(Math.random() * 250);
+        const rawDelayMs =
+          retryAfterMs !== null ? Math.max(retryAfterMs, exponentialMs) : exponentialMs + jitterMs;
+        const delayMs = Math.min(rawDelayMs, Math.max(0, remainingMs - 100));
+
+        if (delayMs <= 0) {
+          throw effectiveErr;
+        }
+        await sleep(delayMs);
+      } finally {
+        clearTimeout(attemptTimer);
+        overallController.signal.removeEventListener("abort", onOverallAbort);
+      }
+    }
+    throw new Error("Exhausted Gemini retry attempts.");
+  } finally {
+    clearTimeout(overallTimer);
+  }
+}
+
 // API router for Portfolio Chatbot (AlviaGPT)
 app.post("/api/chat", async (req, res) => {
   try {
@@ -329,32 +502,16 @@ app.post("/api/chat", async (req, res) => {
       },
     });
 
-    let response;
-    const maxAttempts = 3;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
-          contents,
-          config: {
-            systemInstruction: sysInstruction,
-          },
-        });
-        break;
-      } catch (callErr: any) {
-        const callStatus = typeof callErr?.status === "number" ? callErr.status : 0;
-        const callMsg = String(callErr?.message || "").toLowerCase();
-        const isTransient =
-          callStatus === 503 ||
-          callStatus === 500 ||
-          callMsg.includes("unavailable") ||
-          callMsg.includes("high demand");
-        if (!isTransient || attempt === maxAttempts) {
-          throw callErr;
-        }
-        await new Promise((resolve) => setTimeout(resolve, attempt * 600));
-      }
-    }
+    const { result: response } = await generateWithRetry((signal) =>
+      ai.models.generateContent({
+        model: GEMINI_CHAT_MODEL,
+        contents,
+        config: {
+          systemInstruction: sysInstruction,
+          abortSignal: signal,
+        },
+      })
+    );
 
     const reply = response?.text?.trim();
 
@@ -376,7 +533,7 @@ app.post("/api/chat", async (req, res) => {
     });
   } catch (err: any) {
     console.error("Express /api/chat error:", err);
-    const status = typeof err?.status === "number" ? err.status : 500;
+    const status = getHttpStatusFromError(err) || 500;
     const rawMsg = String(err?.message || "");
     const lowerMsg = rawMsg.toLowerCase();
 
@@ -390,6 +547,12 @@ app.post("/api/chat", async (req, res) => {
       // Keep rawMsg if not JSON
     }
 
+    if (status === 504 || err?.name === "TimeoutError" || err?.name === "AbortError") {
+      return res.status(504).json({
+        error:
+          "AlviaGPT timed out waiting for the AI service. Please try again in a moment.",
+      });
+    }
     if (
       (status === 400 && lowerMsg.includes("api key")) ||
       lowerMsg.includes("api_key_invalid")
