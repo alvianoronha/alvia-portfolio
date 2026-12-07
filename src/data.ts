@@ -18,8 +18,8 @@ export const PROFILE = {
   email: "alvianoronha7@gmail.com",
   phone: "8762468068",
   phoneHref: "tel:8762468068",
-  linkedinUrl: "https://www.linkedin.com/in/alvia-noronha-1b52502ab",
-  linkedinDisplay: "in/alvia-noronha-1b52502ab",
+  linkedinUrl: "https://www.linkedin.com/in/alvia-noronha",
+  linkedinDisplay: "in/alvia-noronha",
   githubUrl: "https://github.com/alvianoronha",
   githubDisplay: "github.com/alvianoronha",
   about:
@@ -30,7 +30,7 @@ export const PROFILE = {
     "Through my internship experience and projects, including ChurnRadar, an end-to-end customer churn prediction and revenue analytics platform, I have explored how AI and data-driven technologies can address practical business challenges.",
     "I am continuously learning and strengthening my skills in Data Science, Machine Learning, and Artificial Intelligence, with the goal of contributing to impactful technology solutions.",
   ],
-  resumeAssetPath: "/assets/aistudio/Alvia_resume__4__8d776930.pdf",
+  resumeAssetPath: "/assets/aistudio/Alvia_resume_30d73c6f.pdf",
   resumeDownloadName: "Alvia_Noronha_Resume.pdf",
 };
 
@@ -396,6 +396,6 @@ export const KB = [
   {
     tags: ["contact", "email", "phone", "linkedin", "github", "reach", "hire"],
     content:
-      "You can contact Alvia Noronha via email at alvianoronha7@gmail.com or phone at 8762468068. She is based in Shivamogga, Karnataka, India, with profiles at linkedin.com/in/alvia-noronha-1b52502ab and github.com/alvianoronha.",
+      "You can contact Alvia Noronha via email at alvianoronha7@gmail.com or phone at 8762468068. She is based in Shivamogga, Karnataka, India, with profiles at linkedin.com/in/alvia-noronha and github.com/alvianoronha.",
   },
 ];
